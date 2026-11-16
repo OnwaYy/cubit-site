@@ -144,6 +144,16 @@ h3 { font: 500 18px/1.3 var(--display); margin: 0 0 8px; }
 .t-undo { grid-column: span 3; } .t-voice { grid-column: span 3; }
 .t-plan { grid-column: span 2; } .t-tokens { grid-column: span 2; } .t-studio { grid-column: span 2; }
 .t-more { grid-column: span 6; }
+.t-map, .t-sync { grid-column: span 3; }
+.t-map { --tc: var(--green); } .t-sync { --tc: var(--yellow); }
+.viz.score { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.viz.score b { font: 800 44px var(--display, inherit); margin-right: 10px; }
+.viz.score b small { font-size: 18px; opacity: .6; }
+.viz.score span { font-size: 13px; padding: 4px 10px; border-radius: 99px; background: color-mix(in srgb, var(--green) 18%, transparent); }
+.viz.contracts { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.viz.contracts .lock { align-self: flex-start; padding: 4px 12px; border-radius: 99px; font-weight: 700; background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
+.viz.contracts p { margin: 0; }
+.viz.contracts p.warn { color: var(--yellow); }
 .viz { height: 128px; margin-bottom: 20px; border-radius: 10px; background: var(--bg-0); border: 1px solid var(--line); position: relative; overflow: hidden; }
 .diff { padding: 16px; font: 12.5px/1.9 var(--mono); }
 .diff p { margin: 0; padding: 0 8px; border-radius: 4px; }
@@ -326,7 +336,7 @@ h3 { font: 500 18px/1.3 var(--display); margin: 0 0 8px; }
   .try-box, .check, .team, .mobile { grid-template-columns: 1fr; }
   .try-ask { border-right: none; border-bottom: 1px solid var(--line); }
   .check, .team, .mobile { gap: 48px; }
-  .t-undo, .t-voice, .t-studio { grid-column: span 6; }
+  .t-undo, .t-voice, .t-studio, .t-map, .t-sync { grid-column: span 6; }
   .t-plan, .t-tokens { grid-column: span 3; }
   .t-more ul { grid-template-columns: 1fr 1fr; }
   .price-card { grid-template-columns: 1fr; padding: 32px 24px; gap: 32px; }
