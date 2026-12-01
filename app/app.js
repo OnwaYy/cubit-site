@@ -1,5 +1,5 @@
 // Cubit mobile : suit et pilote les agents du PC via Supabase (état publié par le PC, commandes signées)
-const MOBILE_VERSION = '1.4.0';
+const MOBILE_VERSION = '1.4.1';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -398,6 +398,7 @@ function renderPlan() {
 function renderChat() {
   const c = state.planChat;
   const log = $('#chat-log');
+  if (c === undefined && state.app) { log.innerHTML = `<div class="empty">Ton Cubit PC (${esc(state.app)}) est trop ancien pour parler au Chef depuis le téléphone.<br>Mets-le à jour en <b>0.23.2</b> ou plus.</div>`; $('#chef-form').classList.add('hidden'); return; }
   if (!c) { log.innerHTML = '<div class="empty">Aucun jeu ouvert sur le PC.</div>'; return; }
   const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 40;
   const msgs = c.messages || [];
