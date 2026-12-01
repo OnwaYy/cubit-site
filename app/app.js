@@ -1,5 +1,5 @@
 // Cubit mobile : suit et pilote les agents du PC via Supabase (état publié par le PC, commandes signées)
-const MOBILE_VERSION = '1.3.0';
+const MOBILE_VERSION = '1.4.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -223,6 +223,7 @@ function render() {
   $('#nav-badge').classList.toggle('hidden', !waiting.length);
   document.title = waiting.length ? `(${waiting.length}) Cubit` : 'Cubit';
   renderAgents(agents);
+  renderChef();
   renderPlan();
   renderGame();
   if (teamTab || team) renderTeam();
@@ -422,6 +423,44 @@ $('#chat-form').addEventListener('submit', (e) => {
   sendChat($('#chat-text').value);
 });
 $('#chat-text').addEventListener('input', (e) => autoGrow(e.target));
+
+// ---------- Onglet Chef (agent principal) ----------
+const TOOL_TXT = { agents_etat: 'regarde l\'équipe', agent_lancer: 'lance un agent', agent_message: 'parle à un agent', agent_lire: 'lit le travail d\'un agent', agent_fermer: 'ferme un agent', cubit_etat: 'regarde Cubit', plan_modifier: 'met le plan à jour', signalement_regler: 'règle un signalement', version_sauvegarder: 'sauvegarde une version' };
+function toolTxt(t) { const k = String(t || '').replace(/^mcp__[^_]+(?:_[^_]+)*?__/, ''); return TOOL_TXT[k] || (/Roblox_Studio/.test(t) ? 'regarde Studio' : 'travaille'); }
+function renderChef() {
+  const c = state.chef;
+  const log = $('#chef-log');
+  const asks = (state.agents || []).filter((a) => a.state === 'question');
+  $('#chef-badge').textContent = asks.length || '';
+  $('#chef-badge').classList.toggle('hidden', !asks.length);
+  // Autorisations des agents : on répond ici, comme sur le PC
+  $('#chef-perms').innerHTML = asks.map((a) => `<div class="card perm"><div><b>${esc(a.name)}</b> ${/permission/i.test(a.stateMsg || '') ? 'demande ton accord' : 'te pose une question'}</div>
+    ${a.stateMsg ? `<p class="muted small">${esc(a.stateMsg)}</p>` : ''}
+    <div class="perm-acts"><button class="btn primary sm" data-pk="1" data-pp="${esc(a.pane)}">Autoriser</button><button class="btn sm" data-pk="2" data-pp="${esc(a.pane)}">Toujours</button><button class="btn ghost sm" data-pk="esc" data-pp="${esc(a.pane)}">Refuser</button><button class="btn ghost sm" data-po="${esc(a.pane)}">Voir</button></div></div>`).join('');
+  $$('#chef-perms [data-pk]').forEach((b) => b.addEventListener('click', () => { send({ type: 'key', pane: b.dataset.pp, key: b.dataset.pk }); try { navigator.vibrate?.(15); } catch {} b.closest('.perm').classList.add('answered'); }));
+  $$('#chef-perms [data-po]').forEach((b) => b.addEventListener('click', () => openAgent(b.dataset.po)));
+  if (!c) { log.innerHTML = '<div class="empty">Aucun jeu ouvert sur le PC.<br>Choisis un jeu dans l\'onglet <b>Jeu</b>.</div>'; $('#chef-form').classList.add('hidden'); return; }
+  $('#chef-form').classList.remove('hidden');
+  const work = (state.agents || []).filter((a) => a.state === 'travail').length;
+  $('#chef-sub').textContent = c.busy ? (c.tool ? `Il ${toolTxt(c.tool)}…` : 'Il réfléchit…') : (state.agents || []).length ? `${work ? `${work} agent${work > 1 ? 's' : ''} au travail` : 'Équipe au repos'}` : 'Il dirige tes agents pour toi';
+  const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 40;
+  const msgs = c.messages || [];
+  log.innerHTML = (msgs.length ? '' : `<div class="bub assistant"><p>Salut ! Dis-moi ce que tu veux faire sur <b>${esc(state.project?.name || 'ton jeu')}</b> : je m'occupe de lancer et diriger les agents.</p></div>`)
+    + msgs.map((m) => m.role === 'user' ? `<div class="bub user"><p>${esc(m.text)}</p></div>` : m.role === 'error' ? `<div class="bub error"><p>${esc(m.text)}</p></div>` : `<div class="bub assistant">${mdBlock(m.text)}</div>`).join('')
+    + (c.busy ? `<div class="bub assistant live">${c.live ? mdBlock(c.live) : '<span class="typing"><i></i><i></i><i></i></span>'}${c.tool ? `<div class="tool">${esc(toolTxt(c.tool))}</div>` : ''}</div>` : '');
+  if (atBottom || chefJustSent) { log.scrollTop = log.scrollHeight; chefJustSent = false; }
+  $('#chef-send').textContent = c.busy ? 'Arrêter' : 'Envoyer';
+  $('#chef-send').classList.toggle('primary', !c.busy);
+}
+let chefJustSent = false;
+$('#chef-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (state?.chef?.busy) { send({ type: 'chefStop' }); return; }
+  const text = $('#chef-text').value.trim();
+  if (!text) return;
+  if (await send({ type: 'chefSend', text })) { $('#chef-text').value = ''; autoGrow($('#chef-text')); chefJustSent = true; toast('Envoyé au Chef.'); }
+});
+$('#chef-text').addEventListener('input', (e) => autoGrow(e.target));
 
 // ---------- Onglet Jeu ----------
 function renderGame() {

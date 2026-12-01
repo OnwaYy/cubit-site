@@ -65,8 +65,19 @@
   <div class="waiting hidden" id="waiting"></div>
 
   <main class="tabs-body">
+    <!-- Chef (agent principal) -->
+    <div class="tab active" id="t-chef">
+      <div class="chef-head"><strong>Agent principal</strong><span class="muted small" id="chef-sub">Il dirige tes agents pour toi</span></div>
+      <div id="chef-perms"></div>
+      <div id="chef-log" class="chat-log"></div>
+      <form id="chef-form" class="send-row">
+        <textarea id="chef-text" rows="1" placeholder="Demande-lui ce que tu veux…"></textarea>
+        <button class="btn primary" type="submit" id="chef-send">Envoyer</button>
+      </form>
+    </div>
+
     <!-- Agents -->
-    <div class="tab active" id="t-agents">
+    <div class="tab" id="t-agents">
       <div id="agents"></div>
       <button class="btn primary wide" id="new-agent">+ Nouvel agent</button>
     </div>
@@ -133,7 +144,8 @@
   </main>
 
   <nav class="bottom">
-    <button class="nav active" data-tab="agents"><svg viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M12 18h8"/></svg>Agents<span class="badge hidden" id="nav-badge"></span></button>
+    <button class="nav active" data-tab="chef"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg>Chef<span class="badge hidden" id="chef-badge"></span></button>
+    <button class="nav" data-tab="agents"><svg viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M12 18h8"/></svg>Agents<span class="badge hidden" id="nav-badge"></span></button>
     <button class="nav" data-tab="plan"><svg viewBox="0 0 24 24"><path d="M9 4H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3"/><rect x="9" y="2.5" width="6" height="3.5" rx="1"/><path d="M8.5 12l2 2 4-4"/></svg>Plan</button>
     <button class="nav" data-tab="game"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="12" rx="4"/><path d="M8 11v4M6 13h4M15 12h.01M17 14h.01"/></svg>Jeu</button>
     <button class="nav" data-tab="team"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5.5 6.5-5.5s5.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.8"/><path d="M15.5 14.6c2.6-.2 4.9 1.5 6 4.4"/></svg>Équipe<span class="badge hidden" id="team-badge"></span></button>
