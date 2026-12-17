@@ -1,5 +1,5 @@
 // Cubit mobile : suit et pilote les agents du PC via Supabase (état publié par le PC, commandes signées)
-const MOBILE_VERSION = '1.4.1';
+const MOBILE_VERSION = '1.5.0';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -483,6 +483,139 @@ function renderGame() {
 }
 $('#save-version').addEventListener('click', () => { if (!state?.project) { toast('Aucun jeu ouvert.'); return; } send({ type: 'saveVersion' }); });
 
+// ---------- Statistiques du jeu (serveur Cubit : marche même PC éteint, chiffres toutes les 10 s) ----------
+let stLive = [], stSel = lsGet('meo-stat-sel'), stRange = lsGet('meo-stat-range') || '24', stSeries = null, stAgo = null, stSeriesAt = 0, stSeriesKey = '', stTab = false, stBusy = false;
+const nf = new Intl.NumberFormat('fr-FR');
+const nfc = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
+const big = (n) => (n == null ? '–' : n >= 100000 ? nfc.format(n) : nf.format(n));
+function delta(now, then) {
+  if (now == null || then == null) return '<em>sur 24 h : –</em>';
+  const d = now - then;
+  return `<em class="${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '+' : ''}${d >= 100000 || d <= -100000 ? nfc.format(d) : nf.format(d)} sur 24 h</em>`;
+}
+async function loadStats(full) {
+  if (!user || stBusy) return;
+  stBusy = true;
+  try {
+    const { data, error } = await sb.from('stat_live').select('*').order('v', { ascending: false });
+    if (error) { stLive = []; renderStats(error.message); return; }
+    stLive = data || [];
+    if (!stLive.find((g) => String(g.universe_id) === stSel)) {
+      // par défaut : le jeu ouvert sur le PC, sinon celui qui a le plus de joueurs
+      const pcPlace = String(state?.project?.placeId || '');
+      stSel = String((stLive.find((g) => String(g.place_id) === pcPlace) || stLive[0])?.universe_id || '');
+    }
+    const key = `${stSel}|${stRange}`;
+    if (stSel && (full || key !== stSeriesKey || Date.now() - stSeriesAt > 60000)) {
+      const [sr, ag] = await Promise.all([
+        sb.rpc('stat_series', { p_universe: Number(stSel), p_hours: Number(stRange) }),
+        sb.rpc('stat_ago', { p_universe: Number(stSel) }),
+      ]);
+      stSeries = (sr.data || []).map((p) => ({ t: Date.parse(p.t), v: p.v, m: p.vmax }));
+      stAgo = (ag.data || [])[0] || null;
+      stSeriesAt = Date.now(); stSeriesKey = key;
+    }
+    renderStats();
+  } finally { stBusy = false; }
+}
+function renderStats(err) {
+  const g = stLive.find((x) => String(x.universe_id) === stSel);
+  const live = $('#st-live');
+  const age = g ? Math.round((Date.now() - Date.parse(g.at)) / 1000) : null;
+  live.textContent = g ? (age < 60 ? `en direct · il y a ${Math.max(1, age)} s` : `relevé ${ago(Date.parse(g.at))}`) : '';
+  live.classList.toggle('off', !g || age > 60);
+  $('#st-body').classList.toggle('hidden', !g);
+  if (!g) {
+    $('#st-games').innerHTML = `<div class="card st-empty" style="width:100%">${err ? `Stats indisponibles : ${esc(err)}` : 'Aucun jeu suivi pour l\'instant. Ouvre Cubit (0.36.4 ou plus) sur ton PC, connecté à ton compte : il donne la liste de tes jeux au serveur. Ensuite les stats arrivent ici, même PC éteint.'}</div>`;
+    return;
+  }
+  const ico = (x) => (x.icon ? `<img src="${esc(x.icon)}" alt="">` : '<i></i>');
+  $('#st-games').innerHTML = stLive.length > 1 ? stLive.map((x) => `<button class="st-g${String(x.universe_id) === stSel ? ' on' : ''}" data-u="${esc(x.universe_id)}">${ico(x)}<span>${esc(x.name || 'Jeu')}</span></button>`).join('') : '';
+  $$('#st-games [data-u]').forEach((b) => b.addEventListener('click', () => { stSel = b.dataset.u; lsSet('meo-stat-sel', stSel); renderStats(); loadStats(true); }));
+  const pts = stSeries || [];
+  const peak = pts.length ? Math.max(...pts.map((p) => p.m ?? p.v)) : null;
+  $('#st-hero').innerHTML = `${ico(g)}<div class="st-h"><div class="st-name">${esc(g.name || 'Jeu')}</div><div class="st-big">${nf.format(g.v ?? 0)}<small>joueurs en ligne</small></div><div class="st-sub">${peak != null ? `pic ${stRange === '168' ? '7 j' : `${stRange} h`} : ${nf.format(peak)}` : ''}</div></div>`;
+  const likes = g.up != null && g.down != null && g.up + g.down > 0 ? Math.round((g.up / (g.up + g.down)) * 100) : null;
+  $('#st-kpis').innerHTML = [
+    ['Visites', big(g.vis), delta(g.vis, stAgo?.vis)],
+    ['Favoris', big(g.fav), delta(g.fav, stAgo?.fav)],
+    ['J\'aime', likes != null ? `${likes} %` : '–', `<em>${nf.format(g.up ?? 0)} 👍 · ${nf.format(g.down ?? 0)} 👎</em>`],
+    ['Membres', big(g.mem), g.group_id ? delta(g.mem, stAgo?.mem) : '<em>jeu d\'un compte, pas d\'un groupe</em>'],
+  ].map(([l, v, d]) => `<div class="st-k"><span>${l}</span><b>${v}</b>${d}</div>`).join('');
+  $$('#st-seg button').forEach((b) => b.classList.toggle('on', b.dataset.r === stRange));
+  drawStatChart(pts, g);
+}
+function drawStatChart(pts, g) {
+  const box = $('#st-plot');
+  if (!pts.length) { box.innerHTML = '<div class="st-empty">La courbe se remplit au fil des minutes.</div>'; $('#st-sum').innerHTML = ''; return; }
+  const W = Math.max(260, box.clientWidth || 320), H = 200, L = 34, R = 8, T = 26, B = 22;
+  const hours = Number(stRange), t1 = Date.now(), t0 = t1 - hours * 3600e3;
+  const step = hours <= 24 ? 300e3 : hours <= 48 ? 600e3 : 1800e3;
+  const all = pts.concat(g.v != null ? [{ t: t1, v: g.v, m: g.v, live: true }] : []);
+  const vmax = Math.max(4, ...all.map((p) => p.v));
+  // graduation « ronde »
+  const raw = vmax / 4, mag = 10 ** Math.floor(Math.log10(raw)), nice = [1, 2, 2.5, 5, 10].find((k) => k * mag >= raw) * mag;
+  const nT = Math.max(2, Math.ceil(vmax / nice)), top = nice * nT;
+  const X = (t) => L + ((t - t0) / (t1 - t0)) * (W - L - R), Y = (v) => T + (1 - v / top) * (H - T - B);
+  let grid = '';
+  for (let i = 0; i <= nT; i++) { const v = nice * i, y = Y(v); grid += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="#262b36" ${i ? 'stroke-dasharray="2 4"' : ''}/><text x="${L - 6}" y="${y + 4}" text-anchor="end" fill="#8b92a3" font-size="10.5" stroke="none">${v >= 1000 ? nfc.format(v) : v}</text>`; }
+  // repères de temps
+  const tickH = hours <= 24 ? 6 : hours <= 48 ? 12 : 24;
+  const d0 = new Date(t0); d0.setMinutes(0, 0, 0);
+  for (let t = d0.getTime(); t <= t1; t += 3600e3) {
+    const d = new Date(t);
+    if (t < t0 || d.getHours() % tickH) continue;
+    const lab = hours > 48 ? d.toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '') : d.getHours() === 0 ? d.toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '') : `${d.getHours()} h`;
+    grid += `<line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${H - B}" stroke="#262b36" stroke-dasharray="2 4"/><text x="${X(t)}" y="${H - 6}" text-anchor="middle" fill="#8b92a3" font-size="10.5" stroke="none">${lab}</text>`;
+  }
+  // tracé, coupé là où il manque des relevés
+  const segs = []; let cur = [];
+  all.forEach((p, i) => { if (i && p.t - all[i - 1].t > step * 2.5) { segs.push(cur); cur = []; } cur.push(p); });
+  segs.push(cur);
+  let paths = '';
+  for (const sg of segs) {
+    if (!sg.length) continue;
+    const line = sg.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)},${Y(p.v).toFixed(1)}`).join('');
+    paths += `<path d="${line}L${X(sg[sg.length - 1].t).toFixed(1)},${H - B}L${X(sg[0].t).toFixed(1)},${H - B}Z" fill="url(#stg)" stroke="none"/><path d="${line}" fill="none" stroke="#c6f432" stroke-width="1.8" stroke-linejoin="round"/>`;
+  }
+  const last = all[all.length - 1];
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="stg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c6f432" stop-opacity=".22"/><stop offset="1" stop-color="#c6f432" stop-opacity="0"/></linearGradient></defs>${grid}${paths}<circle cx="${X(last.t)}" cy="${Y(last.v)}" r="3.5" fill="#c6f432" stroke="none"/><g id="st-cur" class="hidden"><line id="st-cl" y1="${T}" y2="${H - B}" stroke="#e6e8ee" stroke-opacity=".5"/><circle id="st-cd" r="4.5" fill="#c6f432" stroke="#0f1115" stroke-width="2"/></g></svg><div class="st-tip hidden" id="st-tip"></div>`;
+  const avg = Math.round(pts.reduce((a, p) => a + p.v, 0) / pts.length);
+  const mn = Math.round(Math.min(...pts.map((p) => p.v)));
+  $('#st-sum').innerHTML = `<span>moyenne <b>${nf.format(avg)}</b></span><span>min <b>${nf.format(mn)}</b></span><span>pic <b>${nf.format(Math.max(...pts.map((p) => p.m ?? p.v)))}</b></span>`;
+  // doigt sur la courbe : valeur à l'heure touchée
+  const svg = box.querySelector('svg');
+  const move = (cx) => {
+    const r = svg.getBoundingClientRect(), x = ((cx - r.left) / r.width) * W;
+    let best = all[0];
+    for (const p of all) if (Math.abs(X(p.t) - x) < Math.abs(X(best.t) - x)) best = p;
+    const px = X(best.t), py = Y(best.v);
+    $('#st-cur').classList.remove('hidden');
+    $('#st-cl').setAttribute('x1', px); $('#st-cl').setAttribute('x2', px);
+    $('#st-cd').setAttribute('cx', px); $('#st-cd').setAttribute('cy', py);
+    const tip = $('#st-tip'); tip.classList.remove('hidden');
+    const d = new Date(best.t);
+    tip.innerHTML = `${best.live ? 'maintenant' : `${hours > 24 ? `${d.toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '')} ` : ''}${fmtHour(best.t)}`} · <b>${nf.format(Math.round(best.v))}</b>${best.m != null && !best.live && best.m > Math.round(best.v) ? ` (pic ${nf.format(best.m)})` : ''}`;
+    tip.style.left = `${Math.min(Math.max((px / W) * r.width, 70), r.width - 70)}px`;
+  };
+  const hide = () => { $('#st-cur')?.classList.add('hidden'); $('#st-tip')?.classList.add('hidden'); };
+  svg.addEventListener('pointerdown', (e) => move(e.clientX));
+  svg.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.buttons) move(e.clientX); });
+  svg.addEventListener('touchmove', (e) => move(e.touches[0].clientX), { passive: true });
+  svg.addEventListener('pointerleave', hide);
+  svg.addEventListener('touchend', () => setTimeout(hide, 1500));
+}
+$$('#st-seg button').forEach((b) => b.addEventListener('click', () => { stRange = b.dataset.r; lsSet('meo-stat-range', stRange); loadStats(true); }));
+setInterval(() => { if (stTab && user && document.visibilityState === 'visible') loadStats(false); }, 10000);
+setInterval(() => { if (stTab && stLive.length) renderStatsAgeOnly(); }, 1000);
+function renderStatsAgeOnly() {
+  const g = stLive.find((x) => String(x.universe_id) === stSel);
+  if (!g) return;
+  const age = Math.round((Date.now() - Date.parse(g.at)) / 1000);
+  $('#st-live').textContent = age < 60 ? `en direct · il y a ${Math.max(1, age)} s` : `relevé ${ago(Date.parse(g.at))}`;
+}
+window.addEventListener('resize', () => { if (stTab && stSeries) renderStats(); });
+
 // ---------- Onglet Équipe (directement avec Supabase : marche même si le PC est éteint) ----------
 let team = null; let teamMsgs = []; let teamChannel = null; let teamTab = false;
 const teamName = (uid) => { const m = (team?.members || []).find((x) => x.user_id === uid); return m ? m.email.split('@')[0] : 'Ancien membre'; };
@@ -545,6 +678,8 @@ function switchTab(name) {
   $$('.bottom .nav').forEach((x) => x.classList.toggle('active', x.dataset.tab === name));
   $$('.tab').forEach((t) => t.classList.toggle('active', t.id === `t-${name}`));
   teamTab = name === 'team';
+  stTab = name === 'game';
+  if (stTab) loadStats(true);
   if (teamTab) { loadTeam(); renderTeam(); }
 }
 $$('.bottom .nav').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));

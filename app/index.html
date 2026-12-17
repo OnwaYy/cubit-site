@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&display=swap">
-  <link rel="stylesheet" href="app.css?v=1.4.1">
+  <link rel="stylesheet" href="app.css?v=1.5.0">
 </head>
 <body>
 
@@ -100,6 +100,17 @@
 
     <!-- Jeu -->
     <div class="tab" id="t-game">
+      <h2 class="sec">Statistiques <span class="st-live" id="st-live"></span></h2>
+      <div id="st-games" class="st-games"></div>
+      <div id="st-body">
+        <div id="st-hero" class="card st-hero"></div>
+        <div id="st-kpis" class="st-kpis"></div>
+        <div class="card st-chart">
+          <div class="st-ch"><strong>Joueurs en ligne</strong><div class="st-seg" id="st-seg"><button data-r="24" class="on">24 h</button><button data-r="48">48 h</button><button data-r="168">7 j</button></div></div>
+          <div class="st-sum" id="st-sum"></div>
+          <div class="st-plot" id="st-plot"></div>
+        </div>
+      </div>
       <h2 class="sec">Mes jeux</h2>
       <div id="games"></div>
       <h2 class="sec">Demandes programmées <button class="mini" id="sched-add">+ Programmer</button></h2>
@@ -212,6 +223,6 @@
 
 <script src="config.js"></script>
 <script src="supabase.js"></script>
-<script src="app.js?v=1.4.1"></script>
+<script src="app.js?v=1.5.0"></script>
 </body>
 </html>
